@@ -1,0 +1,32 @@
+@import "tailwindcss/theme";
+@import "tailwindcss/utilities";
+
+@source "../src/**/*.js";
+@source "../shared/**/*.js";
+@source "../sections/**/*.liquid";
+
+@theme {
+  --font-serif: "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif;
+  --font-sans: "PingFang TC", "Noto Sans TC", -apple-system, "Helvetica Neue", sans-serif;
+}
+
+[data-tcm-ville-app] {
+  font-family: "PingFang TC", "Noto Sans TC", -apple-system, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+[data-tcm-ville-app] #stage {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  touch-action: none;
+  cursor: grab;
+}
+
+[data-tcm-ville-app] #stage:active { cursor: grabbing; }
+[data-tcm-ville-app] .tcm-scroll::-webkit-scrollbar { width: 9px; }
+[data-tcm-ville-app] .tcm-scroll::-webkit-scrollbar-track { background: transparent; }
+[data-tcm-ville-app] .tcm-scroll::-webkit-scrollbar-thumb { background: #6b5a3c88; border-radius: 99px; }
+[data-tcm-ville-app] .tcm-scroll::-webkit-scrollbar-thumb:hover { background: #8a7550aa; }

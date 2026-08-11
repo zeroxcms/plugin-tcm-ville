@@ -1,0 +1,29 @@
+{
+  "name": "cms-plugin-tcm-ville",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:game": "esbuild public/src/main.js --bundle --minify --format=iife --target=es2022 --alias:three=./public/vendor/three/three.module.js --alias:three/addons=./public/vendor/three/examples/jsm --alias:animejs=./public/vendor/anime.esm.js --outfile=public/assets/game.js",
+    "build:css": "tailwindcss -i public/styles/game.css -o public/assets/game.css --minify",
+    "build": "npm run build:game && npm run build:css",
+    "dev": "npm run build && wrangler dev --port 8799",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "types": "wrangler types",
+    "kv:setup": "cms-plugin-kv-setup",
+    "kv:setup:preview": "cms-plugin-kv-setup --preview"
+  },
+  "dependencies": {
+    "@lionrockjs/worker-cms-plugin": "0.3.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.11",
+    "@types/node": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10",
+    "wrangler": "^4.112.0"
+  }
+}

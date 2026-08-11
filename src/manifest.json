@@ -1,0 +1,27 @@
+{
+  "id": "tcm-ville",
+  "name": "TCM Ville",
+  "version": "0.1.0",
+  "trustLevel": "trusted-ui",
+  "i18n": false,
+  "autoTenant": true,
+  "nav": [
+    { "label": "TCM Ville", "href": "" }
+  ],
+  "permissions": [
+    { "value": "tcm-ville:play", "label": "TCM Ville: play the game" }
+  ],
+  "assets": [
+    { "path": "/assets/game.css", "label": "TCM Ville isolated utility styles" },
+    { "path": "/assets/game.js", "label": "TCM Ville game client" }
+  ],
+  "contentTypes": {
+    "blueprint": {
+      "tcm_player": [
+        "@player_id",
+        "@state:textarea",
+        "@version"
+      ]
+    }
+  }
+}

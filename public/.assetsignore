@@ -1,0 +1,2 @@
+# Tests live beside the module they cover; they are not part of the game.
+*.test.js
