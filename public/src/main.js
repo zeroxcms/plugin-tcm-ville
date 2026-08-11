@@ -99,7 +99,7 @@ async function boot() {
     waterAll: () => {
       const r = game.waterAll();
       toast(r.msg, r.ok ? 'good' : 'bad');
-      if (r.ok) for (const p of game.plots) if (p.state === 'growing' && !p.segDone) fx.water(plotPosition(p.i).setY(0.4));
+      if (r.ok) for (const plot of r.plots) fx.water(plotPosition(plot).setY(0.4));
     },
     harvestAll: () => {
       const ripe = game.plots.filter((p) => p.state === READY).map((p) => ({ i: p.i, id: p.herbId }));

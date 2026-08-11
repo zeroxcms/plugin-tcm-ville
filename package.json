@@ -1,5 +1,5 @@
 {
-  "name": "cms-plugin-tcm-ville",
+  "name": "worker-cms-plugin-tcm-ville",
   "version": "0.1.0",
   "private": true,
   "type": "module",

@@ -1,7 +1,7 @@
 // 抬頭顯示 — purse, level, well, and the row of buttons down the right edge.
 
 import anime from 'animejs';
-import { $, el, fmtGold, fmtTime, bump, setHTML } from './dom.js';
+import { $, el, fmtGold, fmtTime, bump, mount, setHTML } from './dom.js';
 import { AUTO_HARVEST_LEVEL, AUTO_WATER_LEVEL, GROWING, READY } from '../core/state.js';
 
 const BTN = 'pointer-events-auto w-full truncate whitespace-nowrap rounded-xl border px-3.5 py-2.5 text-left text-[13px] font-medium tracking-wide shadow-lg backdrop-blur transition active:scale-[0.97] disabled:opacity-45 disabled:active:scale-100 sm:px-4 sm:text-[15px]';
@@ -62,7 +62,7 @@ export function createHud(game, actions) {
   const hint = el('div',
     'absolute bottom-2 left-1/2 max-w-[96vw] -translate-x-1/2 truncate rounded-full border border-amber-900/35 bg-[#3a2c1c]/75 px-4 py-1.5 text-center text-[10px] text-amber-100/70 shadow-lg backdrop-blur sm:bottom-5 sm:px-6 sm:py-2 sm:text-sm');
   root.append(top, side, hint);
-  document.body.appendChild(root);
+  mount(root);
 
   const gold = $('[data-gold]', top);
   const lvl = $('[data-lvl]', top);
@@ -154,7 +154,7 @@ export function createHud(game, actions) {
         'pointer-events-none fixed left-1/2 top-1/3 z-50 -translate-x-1/2 rounded-2xl border border-amber-300/60 bg-[#2a2118]/92 px-8 py-5 text-center shadow-2xl');
       card.innerHTML = `<div class="font-serif text-3xl text-amber-200">升級 Lv.${n}</div>
         <div class="mt-1 text-xs tracking-[0.24em] text-amber-100/60">LEVEL UP · 新藥材已解鎖</div>`;
-      document.body.appendChild(card);
+      mount(card);
       anime({
         targets: card,
         opacity: [0, 1, 1, 0],

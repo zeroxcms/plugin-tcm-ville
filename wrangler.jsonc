@@ -15,7 +15,7 @@
     {
       "binding": "TENANTS",
       // Replaced by `npm run kv:setup` with an account-unique namespace id.
-      "id": "00000000000000000000000000000000"
+      "id": "2b51cee9d21e4e2bad9eada9856c2c8e"
     }
   ],
 

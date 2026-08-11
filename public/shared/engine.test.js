@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { advance, apply, createState, migrate, settle } from './engine.js';
 import {
   EMPTY, GROWING, READY, WILD,
-  AUTO_BREW_LEVEL, AUTO_SELL_MEDICINE_LEVEL, AUTO_SELL_MEDICINE_RATE,
+  AUTO_BREW_LEVEL, AUTO_SELL_MEDICINE_LEVEL, AUTO_SELL_MEDICINE_RATE, AUTO_WATER_LEVEL,
   MAX_LEVEL, WELL_TIERS,
   brewCapacity, levelFromXp, levelOf, needs, waterMax, xpForLevel,
 } from './rules.js';
@@ -266,6 +266,7 @@ describe('炮製 brewing', () => {
   });
 
   it('sells on collection at the posted rate, in whole gold', () => {
+    expect(AUTO_SELL_MEDICINE_RATE).toBe(0.92);
     // Auto-sell changes what collecting does; it does not collect for you.
     const s = fresh({
       xp: xpForLevel(AUTO_SELL_MEDICINE_LEVEL),
@@ -340,6 +341,63 @@ describe('auto-brew across an absence', () => {
     advance(s, T0 + min(60));
     expect(s.brewing).toHaveLength(0);
     expect(s.stats.brews).toBe(0);
+  });
+});
+
+describe('auto-brew unlock', () => {
+  it('starts at level 10', () => {
+    expect(AUTO_BREW_LEVEL).toBe(10);
+
+    const level9 = fresh({ xp: xpForLevel(9) });
+    const locked = apply(level9, {
+      type: 'setAutoBrew', formulaId: 'ju_hua_cha', enabled: true,
+    }, T0);
+    expect(locked.ok).toBe(false);
+    expect(locked.msg).toContain('Lv.10');
+
+    const level10 = fresh({ xp: xpForLevel(10) });
+    const unlocked = apply(level10, {
+      type: 'setAutoBrew', formulaId: 'ju_hua_cha', enabled: true,
+    }, T0);
+    expect(unlocked.ok).toBe(true);
+    expect(level10.autoBrewFormulaIds).toEqual(['ju_hua_cha']);
+  });
+});
+
+describe('auto-watering unlock', () => {
+  it('starts at level 15', () => {
+    expect(AUTO_WATER_LEVEL).toBe(15);
+
+    const level14 = fresh({ xp: xpForLevel(14) });
+    expect(apply(level14, { type: 'sow', plot: 0, herbId: 'bo_he' }, T0).ok).toBe(true);
+    const locked = apply(level14, { type: 'autoWaterNext' }, T0);
+    expect(locked.ok).toBe(false);
+    expect(locked.msg).toContain('Lv.15');
+
+    const level15 = fresh({ xp: xpForLevel(15) });
+    expect(apply(level15, { type: 'sow', plot: 0, herbId: 'bo_he' }, T0).ok).toBe(true);
+    const waterBefore = level15.water;
+    const unlocked = apply(level15, { type: 'autoWaterNext' }, T0);
+    expect(unlocked.ok).toBe(true);
+    expect(unlocked.plot).toBe(0);
+    expect(level15.water).toBe(waterBefore - 1);
+  });
+
+  it('reports only the plots reached before the well runs dry', () => {
+    const state = fresh({ water: 2 });
+    for (let i = 0; i < 10; i += 1) {
+      Object.assign(state.plots[i], {
+        state: GROWING, herbId: 'bo_he', watered: 0, segDone: true, segStart: T0,
+      });
+    }
+
+    const result = apply(state, { type: 'waterAll' }, T0);
+    expect(result.ok).toBe(true);
+    expect(result.plots).toEqual([0, 1]);
+    expect(state.water).toBe(0);
+    expect(state.plots[0].segDone).toBe(false);
+    expect(state.plots[1].segDone).toBe(false);
+    expect(state.plots[2].segDone).toBe(true);
   });
 });
 

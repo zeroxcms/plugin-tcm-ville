@@ -53,7 +53,8 @@ export function createMarket(game, onSold) {
   function autoSellControl() {
     const unlocked = game.autoSellMedicineUnlocked;
     const enabled = game.autoSellMedicineEnabled;
-    const revenuePct = AUTO_SELL_MEDICINE_RATE * 100;
+    const revenuePct = Math.round(AUTO_SELL_MEDICINE_RATE * 100);
+    const feePct = 100 - revenuePct;
     const wrap = el('div',
       `rounded-xl border p-4 ${unlocked
         ? 'border-emerald-300/30 bg-emerald-950/25'
@@ -66,7 +67,7 @@ export function createMarket(game, onSold) {
           </div>
           <div class="mt-1 text-[11px] ${unlocked ? 'text-emerald-100/50' : 'text-stone-400'}">
             ${unlocked
-              ? `新出爐成藥即時售出，收取 25% 代售費（收入 ${revenuePct}%）`
+              ? `新出爐成藥即時售出，收取 ${feePct}% 代售費（收入 ${revenuePct}%）`
               : `Lv.${AUTO_SELL_MEDICINE_LEVEL} 解鎖 · 解鎖後可自動售賣新出爐成藥`}
           </div>
         </div>

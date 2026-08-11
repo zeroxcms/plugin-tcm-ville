@@ -34,9 +34,9 @@ export const STARTING_PLOTS = 6;       // 已開墾的起手田數
 export const STARTING_GOLD = 120;
 
 export const AUTO_SELL_MEDICINE_LEVEL = 5;
-export const AUTO_SELL_MEDICINE_RATE = 0.75;
-export const AUTO_BREW_LEVEL = 25;
-export const AUTO_WATER_LEVEL = 35;
+export const AUTO_SELL_MEDICINE_RATE = 0.92;
+export const AUTO_BREW_LEVEL = 10;
+export const AUTO_WATER_LEVEL = 15;
 export const AUTO_HARVEST_LEVEL = 40;
 
 export const MAX_LEVEL = 1000;

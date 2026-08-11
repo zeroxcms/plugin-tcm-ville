@@ -7,6 +7,7 @@ describe('TCM Ville client view', () => {
     const view = await readFile(resolve('public/sections/game.liquid'), 'utf8');
     expect(view).toContain('/admin/plugins/tcm-ville/assets/game.css');
     expect(view).toContain('/admin/plugins/tcm-ville/assets/game.js');
+    expect(view).toContain('data-tcm-ville-ui');
     expect(view).not.toMatch(/<script(?![^>]+src=)/);
   });
 
@@ -17,7 +18,9 @@ describe('TCM Ville client view', () => {
     ]);
     expect(script.length).toBeGreaterThan(100_000);
     expect(script).toContain('/admin/plugins/tcm-ville/api');
+    expect(script).toContain('[data-tcm-ville-ui]');
     expect(stylesheet).toContain('.fixed');
+    expect(stylesheet).toContain('touch-action:manipulation');
     expect(stylesheet).not.toContain('box-sizing:border-box;margin:0;padding:0');
   });
 });

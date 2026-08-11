@@ -1,7 +1,7 @@
 // 效能面板 — development read-out. Toggle with ` (backquote) or F2, or start
 // with ?stats in the URL. Hidden by default; costs nothing while hidden.
 
-import { el } from './dom.js';
+import { el, mount } from './dom.js';
 
 const HISTORY = 90;
 
@@ -16,7 +16,7 @@ export function createStats(renderer, stage) {
 
   const rows = el('dl', 'grid grid-cols-[auto_1fr] gap-x-3');
   root.append(spark, rows);
-  document.body.appendChild(root);
+  mount(root);
 
   const fields = ['fps', 'frame', 'cpu', 'gpu-wait', 'draws', 'tris', 'geo', 'tex', 'prog', 'heap', 'bloom', 'exposure'];
   const cells = {};

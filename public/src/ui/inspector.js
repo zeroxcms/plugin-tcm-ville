@@ -7,7 +7,7 @@
 // second, and rebuilding the button under the pointer swallowed the click.
 
 import anime from 'animejs';
-import { el, fmtTime, setHTML } from './dom.js';
+import { el, fmtTime, mount, setHTML } from './dom.js';
 import { WILD, EMPTY, READY, CLEAR_COST } from '../core/state.js';
 import { herb } from '../../shared/data/herbs.js';
 import { NATURE, FLAVOUR } from '../../shared/data/properties.js';
@@ -39,7 +39,7 @@ export function createInspector(game, onAct) {
 
   card.append(head, detail, act);
   root.appendChild(card);
-  document.body.appendChild(root);
+  mount(root);
 
   let index = null;
 

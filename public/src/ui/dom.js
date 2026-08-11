@@ -16,6 +16,16 @@ export function el(tag, className, html) {
   return n;
 }
 
+// The CMS renders the game inside its own full-screen stacking context. Mount
+// every overlay there; a body-level HUD would otherwise sit behind the canvas.
+export function mount(node) {
+  const root = document.querySelector('[data-tcm-ville-ui]')
+    || document.querySelector('[data-tcm-ville-app]')
+    || document.body;
+  root.appendChild(node);
+  return node;
+}
+
 export const fmtGold = (n) => n.toLocaleString('en-US');
 
 /**
@@ -63,7 +73,7 @@ let toastHost;
 export function toast(msg, tone = 'ok') {
   if (!toastHost) {
     toastHost = el('div', 'pointer-events-none fixed left-1/2 top-24 z-50 flex -translate-x-1/2 flex-col items-center gap-2');
-    document.body.appendChild(toastHost);
+    mount(toastHost);
   }
   const tones = {
     ok: 'border-amber-300/60 bg-stone-900/85 text-amber-100',
@@ -115,7 +125,7 @@ export function createModal(id, { title, en, subtitle }) {
   const body = el('div', MODAL_BODY);
   panel.append(head, body);
   backdrop.appendChild(panel);
-  document.body.appendChild(backdrop);
+  mount(backdrop);
 
   let onClose = null;
 
