@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { advance, apply, createState, migrate, settle } from './engine.js';
 import {
   EMPTY, GROWING, READY, WILD,
-  AUTO_BREW_LEVEL, AUTO_SELL_MEDICINE_LEVEL, AUTO_SELL_MEDICINE_RATE, AUTO_WATER_LEVEL,
+  AUTO_BREW_LEVEL, AUTO_HARVEST_LEVEL, AUTO_SELL_MEDICINE_LEVEL,
+  AUTO_SELL_MEDICINE_RATE, AUTO_WATER_LEVEL,
   MAX_LEVEL, WELL_TIERS,
   brewCapacity, levelFromXp, levelOf, needs, waterMax, xpForLevel,
 } from './rules.js';
@@ -398,6 +399,34 @@ describe('auto-watering unlock', () => {
     expect(state.plots[0].segDone).toBe(false);
     expect(state.plots[1].segDone).toBe(false);
     expect(state.plots[2].segDone).toBe(true);
+  });
+});
+
+describe('auto-harvest unlock', () => {
+  const readyState = (level) => {
+    const state = fresh({ xp: xpForLevel(level) });
+    Object.assign(state.plots[0], {
+      state: READY, herbId: 'bo_he', watered: herb('bo_he').growWaters,
+      segDone: true, segStart: T0,
+    });
+    return state;
+  };
+
+  it('starts at level 20', () => {
+    expect(AUTO_HARVEST_LEVEL).toBe(20);
+
+    const level19 = readyState(19);
+    const locked = apply(level19, { type: 'autoHarvestNext' }, T0);
+    expect(locked.ok).toBe(false);
+    expect(locked.msg).toContain('Lv.20');
+    expect(level19.plots[0].state).toBe(READY);
+
+    const level20 = readyState(20);
+    const unlocked = apply(level20, { type: 'autoHarvestNext' }, T0);
+    expect(unlocked.ok).toBe(true);
+    expect(unlocked.plot).toBe(0);
+    expect(unlocked.herbId).toBe('bo_he');
+    expect(level20.plots[0].state).toBe(EMPTY);
   });
 });
 

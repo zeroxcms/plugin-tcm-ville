@@ -1,6 +1,8 @@
 import { gameActionNames } from './game-engine';
 import type { ActionInput } from './types';
 
+export const MAX_ACTIONS_PER_BATCH = 500;
+
 const toIndex = (value: unknown): number | undefined => (
   Number.isInteger(value) && Number(value) >= 0 && Number(value) < 1000
     ? Number(value)
@@ -26,4 +28,34 @@ export function parseAction(value: unknown): { action?: ActionInput; error?: str
       enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
     },
   };
+}
+
+/**
+ * Accept the legacy one-action body as well as the throttled client's batch
+ * envelope. Keeping the single-action form makes rolling deploys harmless.
+ */
+export function parseActions(value: unknown): { actions?: ActionInput[]; error?: string } {
+  if (value && typeof value === 'object' && !Array.isArray(value)
+    && 'actions' in value) {
+    const body = value as Record<string, unknown>;
+    if (!Array.isArray(body.actions) || body.actions.length === 0) {
+      return { error: '批次至少要有一個動作' };
+    }
+    if (body.actions.length > MAX_ACTIONS_PER_BATCH) {
+      return { error: `批次最多 ${MAX_ACTIONS_PER_BATCH} 個動作` };
+    }
+
+    const actions: ActionInput[] = [];
+    for (let i = 0; i < body.actions.length; i += 1) {
+      const parsed = parseAction(body.actions[i]);
+      if (!parsed.action) {
+        return { error: `第 ${i + 1} 個動作無效：${parsed.error}` };
+      }
+      actions.push(parsed.action);
+    }
+    return { actions };
+  }
+
+  const parsed = parseAction(value);
+  return parsed.action ? { actions: [parsed.action] } : { error: parsed.error };
 }

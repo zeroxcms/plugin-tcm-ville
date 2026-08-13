@@ -1,7 +1,10 @@
 // 本草小鎮 TCM Ville — bootstrap.
 
 import * as THREE from 'three';
-import { AUTO_HARVEST_LEVEL, AUTO_WATER_LEVEL, createGame, GRID, WILD, EMPTY, READY } from './core/state.js';
+import {
+  AUTO_HARVEST_LEVEL, AUTO_WATER_LEVEL, createGame, farmerSkillIntervalSec,
+  GRID, WILD, EMPTY, READY,
+} from './core/state.js';
 import { preloadAll, resolveAll } from './world/models.js';
 import { createStage } from './world/scene.js';
 import { buildVillage } from './world/village.js';
@@ -20,12 +23,12 @@ import { createPortraitPool } from './ui/portraits.js';
 import { createStats } from './ui/stats.js';
 import { toast, $ } from './ui/dom.js';
 import { herb } from '../shared/data/herbs.js';
+import { createSoundEffects } from './core/sound.js';
 
 const isTouch = matchMedia('(hover: none), (pointer: coarse)').matches;
 
 const HINT_DESKTOP = '點擊藥田：開墾 → 播種 → 澆水 → 收成　·　左鍵拖曳平移　·　右鍵旋轉　·　滾輪縮放';
 const HINT_TOUCH = '輕觸藥田選取，再觸一次執行　·　單指拖曳平移　·　雙指縮放與旋轉';
-const FARMER_SKILL_INTERVAL_SEC = 3;
 
 async function boot() {
   const loaderEl = $('#loader');
@@ -67,6 +70,7 @@ async function boot() {
   const farm = buildFarm(scene);
   const farmer = createFarmer(scene);
   const fx = createFx(scene);
+  const sounds = createSoundEffects();
   const portraits = createPortraitPool();
 
   // ---------------------------------------------------------------- screens
@@ -244,6 +248,8 @@ async function boot() {
     if (n === AUTO_WATER_LEVEL) toast('藥農領悟新技能：自動澆水', 'good');
     if (n === AUTO_HARVEST_LEVEL) toast('藥農領悟新技能：自動收成', 'good');
   });
+  game.bus.on('plot-needs-water', () => sounds.needsWater());
+  game.bus.on('plot-ready', () => sounds.readyToHarvest());
   game.bus.on('change', () => {
     if (market.isOpen) market.render();
     if (brewHut.isOpen) brewHut.render();
@@ -280,8 +286,9 @@ async function boot() {
 
     if (game.level >= AUTO_WATER_LEVEL) {
       farmerSkillAcc += dt;
-      if (farmerSkillAcc >= FARMER_SKILL_INTERVAL_SEC) {
-        farmerSkillAcc = 0;
+      const farmerSkillInterval = farmerSkillIntervalSec(game.level);
+      if (farmerSkillAcc >= farmerSkillInterval) {
+        farmerSkillAcc -= farmerSkillInterval;
 
         // The engine reports `plot` as an index and `herbId` as a string, the
         // same shape it sends over the wire.
@@ -328,7 +335,7 @@ async function boot() {
   window.tcm = {
     game, farm, controls, camera, scene, renderer, stage, stats,
     screens: { seedShop, manual, brewHut, market, well, inspector, hud },
-    farmer, fx, workedOn,
+    farmer, fx, sounds, workedOn,
     reset: async () => { await game.reset(); location.reload(); },
     refresh: () => game.refresh(),
   };

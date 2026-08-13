@@ -37,7 +37,14 @@ export const AUTO_SELL_MEDICINE_LEVEL = 5;
 export const AUTO_SELL_MEDICINE_RATE = 0.92;
 export const AUTO_BREW_LEVEL = 10;
 export const AUTO_WATER_LEVEL = 15;
-export const AUTO_HARVEST_LEVEL = 40;
+export const AUTO_HARVEST_LEVEL = 20;
+
+/** Seconds between automatic farmer jobs at each speed milestone. */
+export function farmerSkillIntervalSec(level) {
+  if (level >= 35) return 0.25;
+  if (level >= 30) return 0.5;
+  return 3;
+}
 
 export const MAX_LEVEL = 1000;
 

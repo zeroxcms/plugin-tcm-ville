@@ -19,9 +19,12 @@ the server-authoritative simulation and the 3D client.
    overwriting a newer farm.
 
 The browser still predicts actions with the same shared engine for instant UI,
-then reconciles with the authoritative response. The copied game source and
-models live under `public/`; `npm run build` bundles all executable game code
-into the single admin-approved `/assets/game.js` asset.
+then reconciles with the authoritative response. Actions are collected in an
+ordered client queue and sent as one batch immediately, then no more often than
+once every 30 seconds. The Worker validates and applies each batch in order,
+and returns one result per action. The copied game source and models live under
+`public/`; `npm run build` bundles all executable game code into the single
+admin-approved `/assets/game.js` asset.
 
 ## Local development
 

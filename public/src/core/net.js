@@ -43,7 +43,13 @@ const API_BASE = '/admin/plugins/tcm-ville/api';
 
 export const fetchState = () => call(`${API_BASE}/state`, { method: 'GET' });
 
-export const sendAction = (action) =>
-  call(`${API_BASE}/action`, { method: 'POST', body: JSON.stringify(action) });
+export const sendActions = (actions) =>
+  call(`${API_BASE}/action`, {
+    method: 'POST',
+    body: JSON.stringify({ actions }),
+  });
+
+// Keep the small transport helper for console users and any older callers.
+export const sendAction = (action) => sendActions([action]);
 
 export const resetFarm = () => call(`${API_BASE}/reset`, { method: 'POST' });

@@ -8,8 +8,8 @@ import {
   tenantClientEnv,
 } from '@lionrockjs/worker-cms-plugin';
 import MANIFEST from './manifest.json';
-import { parseAction } from './actions';
-import { advanceGame, applyGameAction } from './game-engine';
+import { parseActions } from './actions';
+import { applyGameActions } from './game-engine';
 import { readFarm, resetFarm, withFarm } from './store';
 import type { ActingUser, PluginEnv } from './types';
 
@@ -43,19 +43,21 @@ async function api(request: Request, env: PluginEnv, path: string): Promise<Resp
     }
 
     if (path === '/__plugin/admin/api/action' && request.method === 'POST') {
-      const parsed = parseAction(await request.json().catch(() => null));
-      if (!parsed.action) return json({ ok: false, msg: parsed.error }, { status: 400 });
-      const action = parsed.action;
+      const parsed = parseActions(await request.json().catch(() => null));
+      if (!parsed.actions) return json({ ok: false, msg: parsed.error }, { status: 400 });
+      const actions = parsed.actions;
       const { state, outcome, version } = await withFarm(env, user, (farm, now) => {
-        const events = advanceGame(farm, now);
-        const result = applyGameAction(farm, action, now);
-        return { events, result };
-      }, `tcm-ville.${action.type}`);
+        return applyGameActions(farm, actions, now);
+      }, actions.length === 1 ? `tcm-ville.${actions[0].type}` : 'tcm-ville.batch');
+      const results = outcome.results;
       return json({
         ok: true,
         playerId: user.id,
         state,
-        result: outcome.result,
+        // Keep `result` for older clients; new clients use the per-action list
+        // so a batch can report a rejection without losing its position.
+        result: results[results.length - 1],
+        results,
         events: outcome.events,
         version,
         serverNow: Date.now(),

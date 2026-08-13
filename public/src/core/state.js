@@ -6,9 +6,9 @@
 // reconciling when the authoritative reply lands.
 //
 //   click  →  apply() locally, UI updates instantly
-//          →  POST /api/action
+//          →  queue the action for the next server batch
 //          →  reply carries the real state; adopt it, replay anything still
-//             in flight on top
+//             queued on top
 //
 // Because both sides execute shared/engine.js, a prediction the server accepts
 // produces identical state and the reconcile is invisible. A prediction it
@@ -18,7 +18,7 @@
 import { createEmitter } from './emitter.js';
 import { advance, apply, migrate } from '../../shared/engine.js';
 import * as rules from '../../shared/rules.js';
-import { fetchState, sendAction, resetFarm, serverNow } from './net.js';
+import { fetchState, sendActions, resetFarm, serverNow } from './net.js';
 
 export {
   GRID, PLOT_COUNT,
@@ -26,11 +26,17 @@ export {
   CLEAR_COST, STARTING_PLOTS,
   AUTO_SELL_MEDICINE_LEVEL, AUTO_SELL_MEDICINE_RATE,
   AUTO_BREW_LEVEL, AUTO_WATER_LEVEL, AUTO_HARVEST_LEVEL,
+  farmerSkillIntervalSec,
   WILD, EMPTY, GROWING, READY,
   xpForLevel, levelFromXp,
 } from '../../shared/rules.js';
 
 const REFRESH_MS = 15000;   // idle reconcile, in case anything drifted
+export const ACTION_BATCH_INTERVAL_MS = 30000;
+// This mirrors the Worker-side parser limit. At the fastest farmer speed a
+// normal 30-second window is only 120 actions, but chunking protects a tab that
+// was backgrounded for a long time before its timer was allowed to run.
+const MAX_ACTIONS_PER_BATCH = 500;
 
 export class RemoteGame {
   constructor(snapshot) {
@@ -41,8 +47,11 @@ export class RemoteGame {
     this.online = true;
     this.error = null;
 
-    this.pending = [];        // actions sent or queued, not yet acknowledged
+    this.pending = [];        // actions waiting behind the current batch
     this.flushing = false;
+    this.flushTimer = null;
+    this.flushPromise = null;
+    this.lastSubmitAt = -Infinity;
     this.lastRefresh = Date.now();
   }
 
@@ -52,51 +61,80 @@ export class RemoteGame {
    * synchronous prediction, so callers read exactly as they did before.
    */
   #send(action) {
+    const beforeNeeds = this.#plotNeeds();
     const result = apply(this.data, action, serverNow());
+    this.#announcePlotNeeds(beforeNeeds);
     // A locally-invalid action (no gold, wrong plot state) would be refused by
     // the server too, so don't spend a round trip finding that out.
-    if (!result.ok) return result;
+    if (!result.ok) {
+      if (result.caughtUp?.changed) this.bus.emit('change');
+      return result;
+    }
 
     this.pending.push(action);
-    this.#flush();
     this.#after(action.type, result);
     if (result.levelUp) this.bus.emit('level-up', result.levelUp);
+    this.#scheduleFlush();
     return result;
   }
 
   /**
-   * One request in flight at a time. Ordering matters — two actions that each
-   * spend gold must reach the server in the order the player took them.
+   * Submit at most one ordered batch per cooldown window. Ordering still
+   * matters — two actions that each spend gold must reach the server in the
+   * order the player took them.
    */
+  #scheduleFlush() {
+    if (!this.pending.length || this.flushing || this.flushTimer !== null) return;
+
+    const wait = Math.max(0, this.lastSubmitAt + ACTION_BATCH_INTERVAL_MS - Date.now());
+    const run = () => {
+      this.flushTimer = null;
+      this.flushPromise = this.#flush();
+      void this.flushPromise;
+    };
+
+    if (wait > 0) this.flushTimer = setTimeout(run, wait);
+    else run();
+  }
+
   async #flush() {
-    if (this.flushing) return;
+    if (this.flushing || !this.pending.length) return;
     this.flushing = true;
+    const batch = this.pending.splice(0, MAX_ACTIONS_PER_BATCH);
+    this.lastSubmitAt = Date.now();
     try {
-      while (this.pending.length) {
-        const action = this.pending[0];
-        const reply = await sendAction(action);
-        this.pending.shift();
-        this.#adopt(reply);
-        if (reply.result && !reply.result.ok) {
+      const reply = await sendActions(batch);
+      this.#adopt(reply);
+      const results = Array.isArray(reply.results)
+        ? reply.results
+        : reply.result ? [reply.result] : [];
+      for (const result of results) {
+        if (!result?.ok) {
           // The server saw the world differently. The snap-back is already
           // applied; say why rather than reverting in silence.
-          this.bus.emit('rejected', reply.result);
+          this.bus.emit('rejected', result);
         }
       }
       this.#setOnline(true);
     } catch (err) {
-      // Keep the queue: the next flush picks up where this one stopped.
+      // Keep the batch at the front: the next flush picks up where this one
+      // stopped without changing the order of later actions.
+      this.pending.unshift(...batch);
       this.#setOnline(false, err);
     } finally {
       this.flushing = false;
+      this.flushPromise = null;
+      this.#scheduleFlush();
     }
   }
 
   /** Adopt the authoritative state, then replay whatever is still unacked. */
   #adopt(reply) {
     const now = serverNow();
+    const beforeNeeds = this.#plotNeeds();
     this.data = migrate(reply.state, now);
     for (const queued of this.pending) apply(this.data, queued, now);
+    this.#announcePlotNeeds(beforeNeeds);
     this.lastRefresh = Date.now();
     this.bus.emit('change');
   }
@@ -119,24 +157,39 @@ export class RemoteGame {
   }
 
   async reset() {
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    this.pending.length = 0;
+    // A reset must not race a batch already being written. Its result is
+    // authoritative, then the reset can safely replace it.
+    if (this.flushPromise) await this.flushPromise;
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
     this.pending.length = 0;
     try {
-      this.#adopt(await resetFarm());
+      const reply = await resetFarm();
+      this.lastSubmitAt = -Infinity;
+      this.#adopt(reply);
       this.bus.emit('reset');
     } catch (err) {
       this.#setOnline(false, err);
     }
   }
 
-  /** No-op: the server persists now. Kept so old call sites stay valid. */
-  save() {}
+  /** Keep the existing call site valid and make a due batch eligible to run. */
+  save() { this.#scheduleFlush(); }
 
   // ---------------------------------------------------------------- ticking
   /** Predict forward locally, and reconcile with the server now and then. */
   tick() {
+    const beforeNeeds = this.#plotNeeds();
     const events = advance(this.data, serverNow());
 
-    for (const i of events.plotsReady) this.bus.emit('plot-ready', this.data.plots[i]);
+    this.#announcePlotNeeds(beforeNeeds);
     // Only when something actually happened. This runs four times a second, and
     // every listener on 'change' redraws — announcing a change on every tick
     // rebuilt the open screen continuously and ate clicks on its buttons.
@@ -147,6 +200,21 @@ export class RemoteGame {
       this.refresh();
     }
     return events.changed;
+  }
+
+  #plotNeeds() {
+    return this.data.plots.map((plot) => this.needs(plot));
+  }
+
+  /** Announce only transitions, so a waiting bed never chimes every tick. */
+  #announcePlotNeeds(beforeNeeds) {
+    for (const plot of this.data.plots) {
+      const before = beforeNeeds[plot.i];
+      const after = this.needs(plot);
+      if (after === before) continue;
+      if (after === 'water') this.bus.emit('plot-needs-water', plot);
+      if (after === 'harvest') this.bus.emit('plot-ready', plot);
+    }
   }
 
   #after(kind, result) {
