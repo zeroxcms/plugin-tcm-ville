@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACTION_BATCH_INTERVAL_MS, RemoteGame } from './state.js';
+import { ACTION_BATCH_INTERVAL_MS, AUTO_SEED_LEVEL, RemoteGame, xpForLevel } from './state.js';
 import { apply, createState } from '../../shared/engine.js';
 
 const transport = vi.hoisted(() => ({
@@ -87,5 +87,40 @@ describe('RemoteGame action batching', () => {
     expect(transport.sendActions.mock.calls[1][0]).toEqual([
       { type: 'water', plot: 0 },
     ]);
+  });
+});
+
+describe('RemoteGame seeding plan', () => {
+  it('predicts the plan and the loop, then agrees with the server', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+
+    const state = createState(T0);
+    state.xp = xpForLevel(AUTO_SEED_LEVEL);
+    const serverState = JSON.parse(JSON.stringify(state));
+    transport.sendActions.mockImplementation(async (actions) => {
+      // Apply first, snapshot second — the reply carries the state the batch
+      // produced, not the one it arrived at.
+      const results = actions.map((action) => apply(serverState, action, Date.now()));
+      return {
+        state: JSON.parse(JSON.stringify(serverState)),
+        results,
+        serverNow: Date.now(),
+      };
+    });
+
+    const game = new RemoteGame({ state, playerId: 'player' });
+    expect(game.setSeedPlan(['bo_he', 'ju_hua']).ok).toBe(true);
+    expect(game.seedPlan).toEqual(['bo_he', 'ju_hua']);
+
+    // Sowing takes the head of the queue and sends it to the back.
+    expect(game.autoSeedNext().herbId).toBe('bo_he');
+    expect(game.seedPlan).toEqual(['ju_hua', 'bo_he']);
+
+    // The prediction is only that until the authoritative reply lands on it.
+    await vi.runOnlyPendingTimersAsync();
+    expect(serverState.seedPlan).toEqual(['ju_hua', 'bo_he']);
+    expect(game.seedPlan).toEqual(['ju_hua', 'bo_he']);
+    expect(game.plots[0].herbId).toBe('bo_he');
   });
 });

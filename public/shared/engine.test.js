@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { advance, apply, createState, migrate, settle } from './engine.js';
 import {
   EMPTY, GROWING, READY, WILD,
-  AUTO_BREW_LEVEL, AUTO_HARVEST_LEVEL, AUTO_SELL_MEDICINE_LEVEL,
+  AUTO_BREW_LEVEL, AUTO_HARVEST_LEVEL, AUTO_SEED_LEVEL, AUTO_SELL_MEDICINE_LEVEL,
   AUTO_SELL_MEDICINE_RATE, AUTO_WATER_LEVEL,
-  MAX_LEVEL, WELL_TIERS,
+  MAX_LEVEL, MAX_SEED_PLAN, WELL_TIERS,
   brewCapacity, levelFromXp, levelOf, needs, waterMax, xpForLevel,
 } from './rules.js';
 import { FORMULA_BY_ID } from './data/formulas.js';
@@ -427,6 +427,111 @@ describe('auto-harvest unlock', () => {
     expect(unlocked.plot).toBe(0);
     expect(unlocked.herbId).toBe('bo_he');
     expect(level20.plots[0].state).toBe(EMPTY);
+  });
+});
+
+describe('auto-seeding unlock', () => {
+  // Lv.40 unlocks every herb, so a plan may name anything in the book.
+  const planned = (over = {}) => fresh({ xp: xpForLevel(AUTO_SEED_LEVEL), ...over });
+
+  it('starts at level 40', () => {
+    expect(AUTO_SEED_LEVEL).toBe(40);
+
+    const level39 = fresh({ xp: xpForLevel(39), gold: 5000 });
+    const locked = apply(level39, { type: 'setSeedPlan', plan: ['bo_he'] }, T0);
+    expect(locked.ok).toBe(false);
+    expect(locked.msg).toContain('Lv.40');
+    expect(level39.seedPlan).toEqual([]);
+    expect(apply(level39, { type: 'autoSeedNext' }, T0).msg).toContain('Lv.40');
+
+    const state = planned({ gold: 5000 });
+    expect(apply(state, { type: 'setSeedPlan', plan: ['bo_he'] }, T0).ok).toBe(true);
+    const sown = apply(state, { type: 'autoSeedNext' }, T0);
+    expect(sown.ok).toBe(true);
+    expect(sown.plot).toBe(0);
+    expect(sown.herbId).toBe('bo_he');
+    expect(state.plots[0].state).toBe(GROWING);
+  });
+
+  it('moves the seed it sowed to the back, so the plan loops', () => {
+    const state = planned({ gold: 5000, seedPlan: ['bo_he', 'ju_hua', 'gan_jiang'] });
+
+    expect(apply(state, { type: 'autoSeedNext' }, T0).herbId).toBe('bo_he');
+    expect(state.seedPlan).toEqual(['ju_hua', 'gan_jiang', 'bo_he']);
+
+    expect(apply(state, { type: 'autoSeedNext' }, T0).herbId).toBe('ju_hua');
+    expect(apply(state, { type: 'autoSeedNext' }, T0).herbId).toBe('gan_jiang');
+    // Round the loop and back to where it started, in the original order.
+    expect(state.seedPlan).toEqual(['bo_he', 'ju_hua', 'gan_jiang']);
+    expect(apply(state, { type: 'autoSeedNext' }, T0).herbId).toBe('bo_he');
+  });
+
+  it('keeps the same entry many times over, in the ratio it was written', () => {
+    const state = planned({ gold: 5000, seedPlan: ['bo_he', 'bo_he', 'ju_hua'] });
+    const sown = [];
+    for (let i = 0; i < 6; i += 1) sown.push(apply(state, { type: 'autoSeedNext' }, T0).herbId);
+    expect(sown).toEqual(['bo_he', 'bo_he', 'ju_hua', 'bo_he', 'bo_he', 'ju_hua']);
+  });
+
+  it('steps past a seed it cannot afford rather than stalling the field', () => {
+    // 人參 costs 480; 薄荷 costs 8. A purse this thin can only manage the mint.
+    const state = planned({ gold: 20, seedPlan: ['ren_shen', 'bo_he'] });
+    const sown = apply(state, { type: 'autoSeedNext' }, T0);
+    expect(sown.ok).toBe(true);
+    expect(sown.herbId).toBe('bo_he');
+    // The skipped seed stays at the front and gets the next turn too.
+    expect(state.seedPlan).toEqual(['ren_shen', 'bo_he']);
+  });
+
+  it('reports why nothing was sown', () => {
+    const empty = planned({ gold: 5000 });
+    expect(apply(empty, { type: 'autoSeedNext' }, T0).msg).toContain('播種計劃');
+
+    const broke = planned({ gold: 0, seedPlan: ['ren_shen'] });
+    expect(apply(broke, { type: 'autoSeedNext' }, T0).ok).toBe(false);
+
+    const full = planned({ gold: 5000, seedPlan: ['bo_he'] });
+    for (const p of full.plots) p.state = WILD;
+    expect(apply(full, { type: 'autoSeedNext' }, T0).msg).toContain('沒有空田');
+  });
+
+  it('normalises whatever the plan is set to', () => {
+    const state = planned({ gold: 5000 });
+
+    const junk = apply(state, {
+      type: 'setSeedPlan', plan: ['bo_he', 'not_a_herb', 7, null, 'ju_hua'],
+    }, T0);
+    expect(junk.ok).toBe(true);
+    expect(state.seedPlan).toEqual(['bo_he', 'ju_hua']);
+
+    apply(state, {
+      type: 'setSeedPlan',
+      plan: Array.from({ length: MAX_SEED_PLAN + 40 }, () => 'bo_he'),
+    }, T0);
+    expect(state.seedPlan).toHaveLength(MAX_SEED_PLAN);
+
+    expect(apply(state, { type: 'setSeedPlan', plan: [] }, T0).ok).toBe(true);
+    expect(state.seedPlan).toEqual([]);
+    expect(apply(state, { type: 'setSeedPlan', plan: 'bo_he' }, T0).ok).toBe(false);
+  });
+
+  it('refuses a herb the player has not unlocked yet', () => {
+    // A tampered client could ask for 人參 (Lv.10) at Lv.40 — that one is fine —
+    // so check the rule where it bites: the plan is filtered against the level.
+    const state = fresh({ xp: xpForLevel(AUTO_SEED_LEVEL) });
+    apply(state, { type: 'setSeedPlan', plan: ['bo_he', 'ren_shen'] }, T0);
+    expect(state.seedPlan).toEqual(['bo_he', 'ren_shen']);
+
+    // …and a save that somehow carries a locked entry loses it on load.
+    const low = migrate({ xp: xpForLevel(AUTO_SEED_LEVEL), seedPlan: ['bo_he'] }, T0);
+    expect(low.seedPlan).toEqual(['bo_he']);
+    const older = migrate({ xp: 0, seedPlan: ['bo_he', 'ren_shen'] }, T0);
+    expect(older.seedPlan).toEqual(['bo_he']);
+  });
+
+  it('gives an older save an empty plan', () => {
+    expect(migrate({ version: 5, gold: 10 }, T0).seedPlan).toEqual([]);
+    expect(migrate({ seedPlan: 'nonsense' }, T0).seedPlan).toEqual([]);
   });
 });
 

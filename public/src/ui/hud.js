@@ -2,7 +2,9 @@
 
 import anime from 'animejs';
 import { $, el, fmtGold, fmtTime, bump, mount, setHTML } from './dom.js';
-import { AUTO_HARVEST_LEVEL, AUTO_WATER_LEVEL, GROWING, READY } from '../core/state.js';
+import {
+  AUTO_HARVEST_LEVEL, AUTO_SEED_LEVEL, AUTO_WATER_LEVEL, EMPTY, GROWING, READY,
+} from '../core/state.js';
 
 const BTN = 'pointer-events-auto w-full truncate whitespace-nowrap rounded-xl border px-3.5 py-2.5 text-left text-[13px] font-medium tracking-wide shadow-lg backdrop-blur transition active:scale-[0.97] disabled:opacity-45 disabled:active:scale-100 sm:px-4 sm:text-[15px]';
 const BTN_WOOD = `${BTN} border-amber-900/40 bg-[#7a5a2e]/85 text-amber-50 hover:bg-[#8a6836]/90`;
@@ -54,6 +56,9 @@ export function createHud(game, actions) {
   const bMarket = mk(BTN_GOLD, '藥草店 <span class="opacity-70">Market</span>', 'market');
   const bBrew = mk(BTN_JADE, '炮製小屋 <span class="opacity-70">Brew</span>', 'brew');
   const bSeeds = mk(BTN_WOOD, '種子鋪 <span class="opacity-70">Seeds</span>', 'seeds');
+  // Hidden until 自動播種 is learned — there is nothing for the plan to drive
+  // before that, and the tray is only two columns wide on a phone.
+  const bSeedPlan = mk(BTN_WOOD, '播種計劃 <span class="opacity-70">Plan</span>', 'seedPlan');
   const bManual = mk(BTN_WOOD, '本草圖鑑 <span class="opacity-70">Manual</span>', 'manual');
   const bWater = mk(BTN_WOOD, '全部澆水 <span class="opacity-70">Water all</span>', 'waterAll');
   const bHarvest = mk(BTN_WOOD, '全部收成 <span class="opacity-70">Harvest all</span>', 'harvestAll');
@@ -125,6 +130,18 @@ export function createHud(game, actions) {
       + `${autoHarvest ? ' <span class="ml-1 rounded-full bg-emerald-500/80 px-1.5 text-[11px] text-white">自動</span>' : ''}`
       + `${ripe ? ` <span class="ml-1 rounded-full bg-amber-400/90 px-1.5 text-[11px] text-stone-900">${ripe}</span>` : ''}`);
 
+    const autoSeed = game.level >= AUTO_SEED_LEVEL;
+    bSeedPlan.style.display = autoSeed ? '' : 'none';
+    if (autoSeed) {
+      const planned = game.seedPlan.length;
+      const idle = game.plots.filter((x) => x.state === EMPTY).length;
+      setHTML(bSeedPlan, '播種計劃 <span class="opacity-70">Plan</span>'
+        + `${planned
+          ? ` <span class="ml-1 rounded-full bg-emerald-500/80 px-1.5 text-[11px] text-white">${planned}</span>`
+          : ' <span class="ml-1 rounded-full bg-red-500/80 px-1.5 text-[11px] text-white">未設</span>'}`
+        + `${planned && idle ? ` <span class="ml-1 rounded-full bg-amber-400/90 px-1.5 text-[11px] text-stone-900">空${idle}</span>` : ''}`);
+    }
+
     const brews = game.data.brewing;
     const readyBrews = brews.filter((brew) => game.brewRemaining(brew) <= 0).length;
     const nextBrew = brews.length ? Math.min(...brews.map((brew) => game.brewRemaining(brew))) : 0;
@@ -165,6 +182,6 @@ export function createHud(game, actions) {
         complete: () => card.remove(),
       });
     },
-    buttons: { bMarket, bBrew, bSeeds, bManual, bWater, bHarvest },
+    buttons: { bMarket, bBrew, bSeeds, bSeedPlan, bManual, bWater, bHarvest },
   };
 }

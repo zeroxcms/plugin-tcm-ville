@@ -25,7 +25,8 @@ export {
   WELL_TIERS, MAX_WELL_LEVEL, WATER_MAX, WATER_REGEN_SEC,
   CLEAR_COST, STARTING_PLOTS,
   AUTO_SELL_MEDICINE_LEVEL, AUTO_SELL_MEDICINE_RATE,
-  AUTO_BREW_LEVEL, AUTO_WATER_LEVEL, AUTO_HARVEST_LEVEL,
+  AUTO_BREW_LEVEL, AUTO_WATER_LEVEL, AUTO_HARVEST_LEVEL, AUTO_SEED_LEVEL,
+  MAX_SEED_PLAN,
   farmerSkillIntervalSec,
   WILD, EMPTY, GROWING, READY,
   xpForLevel, levelFromXp,
@@ -263,6 +264,10 @@ export class RemoteGame {
     return this.autoBrewFormulas.some((f) => f.id === formulaId);
   }
 
+  get autoSeedUnlocked() { return rules.autoSeedUnlocked(this.data); }
+  get seedPlan() { return this.data.seedPlan; }
+  get seedPlanHerbs() { return rules.seedPlanHerbs(this.data); }
+
   // ---------------------------------------------------------------- actions
   clear(plot) { return this.#send({ type: 'clear', plot }); }
   sow(plot, herbId) { return this.#send({ type: 'sow', plot, herbId }); }
@@ -273,6 +278,8 @@ export class RemoteGame {
   harvest(plot) { return this.#send({ type: 'harvest', plot }); }
   harvestAll() { return this.#send({ type: 'harvestAll' }); }
   autoHarvestNext() { return this.#send({ type: 'autoHarvestNext' }); }
+  autoSeedNext() { return this.#send({ type: 'autoSeedNext' }); }
+  setSeedPlan(plan) { return this.#send({ type: 'setSeedPlan', plan: [...plan] }); }
   startBrew(formulaId) { return this.#send({ type: 'startBrew', formulaId }); }
   collectBrew(index = 0) { return this.#send({ type: 'collectBrew', index }); }
   setAutoBrew(formulaId, enabled = true) {

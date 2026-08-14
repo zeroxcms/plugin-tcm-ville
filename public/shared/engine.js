@@ -18,16 +18,17 @@ import {
   WELL_TIERS, MAX_WELL_LEVEL,
   WILD, EMPTY, GROWING, READY,
   AUTO_SELL_MEDICINE_RATE, AUTO_SELL_MEDICINE_LEVEL,
-  AUTO_BREW_LEVEL, AUTO_WATER_LEVEL, AUTO_HARVEST_LEVEL,
+  AUTO_BREW_LEVEL, AUTO_WATER_LEVEL, AUTO_HARVEST_LEVEL, AUTO_SEED_LEVEL,
   levelOf, waterMax, waterRegenSec, wellNext,
   segmentSec, segmentEndsAt, needs,
   brewCapacity, canBrew,
   autoSellMedicineEnabled, autoSellMedicineUnlocked,
   autoBrewUnlocked, autoBrewFormulas,
+  autoSeedUnlocked, normaliseSeedPlan,
   isUnlocked,
 } from './rules.js';
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 // A single advance() call will never simulate more than this many discrete
 // events. It bounds Worker CPU for someone returning after a very long absence;
@@ -60,6 +61,7 @@ export function createState(now) {
     autoSellMedicine: false,
     autoBrewFormulaIds: [],
     autoBrewCursor: 0,
+    seedPlan: [],                 // herbIds the farmer sows in order, then loops
     brewing: [],                  // [{ formulaId, endsAt }]
     seen: {},                     // herbId -> true once harvested
     stats: { harvests: 0, brews: 0, sold: 0 },
@@ -101,6 +103,9 @@ export function migrate(raw, now) {
   s.gold = Math.max(0, Math.round(Number(raw.gold) || 0));
   s.xp = Math.max(0, Math.round(Number(raw.xp) || 0));
   s.water = Math.max(0, Math.min(Number(raw.water) || 0, WELL_TIERS[s.wellLevel - 1].max));
+
+  // Read after xp: a plan entry is only kept while its herb is unlocked.
+  s.seedPlan = normaliseSeedPlan(s, raw.seedPlan);
 
   // A stored clock ahead of the server's would let the simulation run backwards.
   s.tickAt = Number.isFinite(raw.tickAt) ? Math.min(raw.tickAt, now) : now;
@@ -376,7 +381,7 @@ function sowOne(state, i, herbId, at) {
   p.watered = 0;
   p.segDone = true;   // freshly sown: it wants its first watering right away
   p.segStart = at;
-  return { ok: true, msg: `播下 ${h.zh} −${h.seed} 金`, plot: i };
+  return { ok: true, msg: `播下 ${h.zh} −${h.seed} 金`, plot: i, herbId: h.id };
 }
 
 // ---------------------------------------------------------------- actions
@@ -459,6 +464,56 @@ const ACTIONS = {
     const p = state.plots.find((x) => x.state === READY);
     if (!p) return { ok: false, msg: '沒有可收的田' };
     return harvestOne(state, p.i);
+  },
+
+  /**
+   * Sow one empty bed from the head of the seeding plan.
+   *
+   * The plan is a loop: whatever gets sown moves to the back of the queue, so a
+   * plan of 甘草、人參、甘草 keeps that ratio going forever without the player
+   * touching it again. An entry that can't be sown right now — its seed costs
+   * more gold than the purse holds — is skipped rather than allowed to stall the
+   * whole field, and stays at the front so it gets the next turn as well. That
+   * matches auto-brew, which likewise steps past a formula it can't make.
+   */
+  autoSeedNext(state, _args, now) {
+    if (!autoSeedUnlocked(state)) {
+      return { ok: false, msg: `自動播種需 Lv.${AUTO_SEED_LEVEL}` };
+    }
+    if (!state.seedPlan.length) return { ok: false, msg: '播種計劃是空的' };
+    const p = state.plots.find((x) => x.state === EMPTY);
+    if (!p) return { ok: false, msg: '沒有空田可播' };
+
+    let last = null;
+    for (let i = 0; i < state.seedPlan.length; i += 1) {
+      const result = sowOne(state, p.i, state.seedPlan[i], now);
+      if (!result.ok) { last = result; continue; }
+      const [sown] = state.seedPlan.splice(i, 1);
+      state.seedPlan.push(sown);
+      return result;
+    }
+    return last || { ok: false, msg: '播種計劃是空的' };
+  },
+
+  /**
+   * Replace the whole plan. The panel edits a list and sends the result, so
+   * adding, removing, reordering and clearing are all this one action — and an
+   * edit that loses its race with a batch already in flight simply loses, rather
+   * than merging into a queue the player can no longer see.
+   */
+  setSeedPlan(state, { plan }) {
+    if (!autoSeedUnlocked(state)) {
+      return { ok: false, msg: `自動播種需 Lv.${AUTO_SEED_LEVEL}` };
+    }
+    if (plan != null && !Array.isArray(plan)) return { ok: false, msg: '播種計劃格式不正確' };
+    state.seedPlan = normaliseSeedPlan(state, plan);
+    return {
+      ok: true,
+      msg: state.seedPlan.length
+        ? `播種計劃已更新 · ${state.seedPlan.length} 味`
+        : '播種計劃已清空',
+      plan: [...state.seedPlan],
+    };
   },
 
   startBrew(state, { formulaId }, now) {

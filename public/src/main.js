@@ -2,8 +2,8 @@
 
 import * as THREE from 'three';
 import {
-  AUTO_HARVEST_LEVEL, AUTO_WATER_LEVEL, createGame, farmerSkillIntervalSec,
-  GRID, WILD, EMPTY, READY,
+  AUTO_HARVEST_LEVEL, AUTO_SEED_LEVEL, AUTO_WATER_LEVEL, createGame,
+  farmerSkillIntervalSec, GRID, WILD, EMPTY, READY,
 } from './core/state.js';
 import { preloadAll, resolveAll } from './world/models.js';
 import { createStage } from './world/scene.js';
@@ -14,6 +14,7 @@ import { createControls } from './world/controls.js';
 import { createFx } from './world/fx.js';
 import { createHud } from './ui/hud.js';
 import { createSeedShop } from './ui/seedshop.js';
+import { createSeedPlan } from './ui/seedplan.js';
 import { createManual } from './ui/manual.js';
 import { createBrewHut } from './ui/brew.js';
 import { createMarket } from './ui/market.js';
@@ -79,6 +80,7 @@ async function boot() {
     inspector.show(plots[plots.length - 1]);
     for (const i of plots) fx.harvest(plotPosition(i).setY(0.4), new THREE.Color(0x9ad46a));
   });
+  const seedPlan = createSeedPlan(game);
   const manual = createManual(game, portraits);
   const brewHut = createBrewHut(game, (kind) => {
     if (kind === 'collect') fx.sparkle(new THREE.Vector3(-0.6, 2.2, -7.4));
@@ -90,7 +92,7 @@ async function boot() {
     fx.sparkle(village.wellAnchor.clone().setY(2.1));
   });
 
-  const screens = [seedShop, manual, brewHut, market, well];
+  const screens = [seedShop, seedPlan, manual, brewHut, market, well];
   const anyOpen = () => screens.some((s) => s.isOpen);
   const closeAll = () => screens.forEach((s) => s.close());
 
@@ -98,6 +100,7 @@ async function boot() {
     market: () => { closeAll(); market.open(); },
     brew: () => { closeAll(); brewHut.open(); },
     seeds: () => { closeAll(); seedShop.open(firstSowable()); },
+    seedPlan: () => { closeAll(); seedPlan.open(); },
     manual: () => { closeAll(); manual.open(); },
     well: () => { closeAll(); well.open(); },
     waterAll: () => {
@@ -140,6 +143,7 @@ async function boot() {
       const accent = herb(herbId)?.colors.accent ?? 0x9ad46a;
       fx.harvest(at.clone().setY(0.5), new THREE.Color(accent));
     } else if (kind === 'clear') fx.harvest(at.clone().setY(0.35), new THREE.Color(0x8a6a3a));
+    else if (kind === 'sow') fx.harvest(at.clone().setY(0.4), new THREE.Color(0x9ad46a));
   }
 
   function runAction(i) {
@@ -247,6 +251,7 @@ async function boot() {
     fx.sparkle(new THREE.Vector3(farmer.root.position.x, 1.4, farmer.root.position.z));
     if (n === AUTO_WATER_LEVEL) toast('藥農領悟新技能：自動澆水', 'good');
     if (n === AUTO_HARVEST_LEVEL) toast('藥農領悟新技能：自動收成', 'good');
+    if (n === AUTO_SEED_LEVEL) toast('藥農領悟新技能：自動播種 · 先排好播種計劃', 'good');
   });
   game.bus.on('plot-needs-water', () => sounds.needsWater());
   game.bus.on('plot-ready', () => sounds.readyToHarvest());
@@ -254,6 +259,7 @@ async function boot() {
     if (market.isOpen) market.render();
     if (brewHut.isOpen) brewHut.render();
     if (well.isOpen) well.render();
+    if (seedPlan.isOpen) seedPlan.render();
     if (inspector.index !== null) inspector.render();
   });
 
@@ -292,12 +298,22 @@ async function boot() {
 
         // The engine reports `plot` as an index and `herbId` as a string, the
         // same shape it sends over the wire.
+        //
+        // One job per turn, in the order that keeps the field moving: clear the
+        // ripe beds first, then water what is waiting, and only sow when the
+        // well has nothing left to give. Auto-seeding is held while the plan
+        // panel is open — it rotates the queue several times a second, and a
+        // chip that moves under the pointer is a chip you cannot delete.
         const harvest = game.level >= AUTO_HARVEST_LEVEL ? game.autoHarvestNext() : { ok: false };
         if (harvest.ok) {
           workedOn(harvest.plot, 'harvest', harvest.herbId);
         } else {
           const water = game.autoWaterNext();
           if (water.ok) workedOn(water.plot, 'water');
+          else if (game.level >= AUTO_SEED_LEVEL && !seedPlan.isOpen) {
+            const sown = game.autoSeedNext();
+            if (sown.ok) workedOn(sown.plot, 'sow', sown.herbId);
+          }
         }
       }
     } else {
@@ -334,7 +350,7 @@ async function boot() {
   // Handy from the console while prototyping.
   window.tcm = {
     game, farm, controls, camera, scene, renderer, stage, stats,
-    screens: { seedShop, manual, brewHut, market, well, inspector, hud },
+    screens: { seedShop, seedPlan, manual, brewHut, market, well, inspector, hud },
     farmer, fx, sounds, workedOn,
     reset: async () => { await game.reset(); location.reload(); },
     refresh: () => game.refresh(),

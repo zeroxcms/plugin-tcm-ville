@@ -19,4 +19,5 @@ export interface ActionInput extends Record<string, unknown> {
   index?: number;
   qty?: number;
   enabled?: boolean;
+  plan?: string[];
 }

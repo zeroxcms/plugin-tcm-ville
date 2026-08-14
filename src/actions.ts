@@ -3,9 +3,19 @@ import type { ActionInput } from './types';
 
 export const MAX_ACTIONS_PER_BATCH = 500;
 
+// Mirrors MAX_SEED_PLAN in the shared rules. The engine caps the plan again
+// when it stores it; this stops an oversized array being parsed at all.
+export const MAX_SEED_PLAN = 100;
+
 const toIndex = (value: unknown): number | undefined => (
   Number.isInteger(value) && Number(value) >= 0 && Number(value) < 1000
     ? Number(value)
+    : undefined
+);
+
+const toPlan = (value: unknown): string[] | undefined => (
+  Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string').slice(0, MAX_SEED_PLAN)
     : undefined
 );
 
@@ -26,6 +36,7 @@ export function parseAction(value: unknown): { action?: ActionInput; error?: str
         ? Math.max(1, Math.floor(body.qty))
         : undefined,
       enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+      plan: toPlan(body.plan),
     },
   };
 }

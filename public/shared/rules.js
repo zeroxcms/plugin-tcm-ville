@@ -8,7 +8,7 @@
 // Nothing here mutates state or reads a clock of its own — callers pass `now`.
 // That makes the whole rule set replayable and testable at any timestamp.
 
-import { HERBS, herb } from './data/herbs.js';
+import { HERBS, HERB_BY_ID, herb } from './data/herbs.js';
 import { FORMULA_BY_ID } from './data/formulas.js';
 
 export const GRID = 5;
@@ -38,6 +38,12 @@ export const AUTO_SELL_MEDICINE_RATE = 0.92;
 export const AUTO_BREW_LEVEL = 10;
 export const AUTO_WATER_LEVEL = 15;
 export const AUTO_HARVEST_LEVEL = 20;
+export const AUTO_SEED_LEVEL = 40;
+
+// 播種計劃 — the seeding plan is a queue, not a set: the same herb may appear
+// many times, and the order is what the farmer follows. One hundred entries is
+// enough to keep a full 25-bed field rotating through four passes.
+export const MAX_SEED_PLAN = 100;
 
 /** Seconds between automatic farmer jobs at each speed milestone. */
 export function farmerSkillIntervalSec(level) {
@@ -199,6 +205,26 @@ export function autoBrewFormulas(state) {
   return (state.autoBrewFormulaIds || [])
     .map((id) => FORMULA_BY_ID[id])
     .filter((f) => f && f.unlockLevel <= lvl);
+}
+
+export const autoSeedUnlocked = (state) => levelOf(state) >= AUTO_SEED_LEVEL;
+
+/** The plan as herb records, in queue order. */
+export const seedPlanHerbs = (state) =>
+  (state.seedPlan || []).map((id) => HERB_BY_ID[id]).filter(Boolean);
+
+/**
+ * Keep only ids the player can actually sow, in the order given, capped.
+ *
+ * Both sides run this on the same input, so a client that filters a locked herb
+ * out of the plan and a server that does the same never disagree — the plan is
+ * stored already-clean rather than being re-judged on every sowing.
+ */
+export function normaliseSeedPlan(state, plan) {
+  const lvl = levelOf(state);
+  return (Array.isArray(plan) ? plan : [])
+    .filter((id) => typeof id === 'string' && HERB_BY_ID[id]?.unlockLevel <= lvl)
+    .slice(0, MAX_SEED_PLAN);
 }
 
 // ---------------------------------------------------------------- shop maths
