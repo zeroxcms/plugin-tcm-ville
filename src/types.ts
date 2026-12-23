@@ -6,6 +6,8 @@ export interface PluginEnv extends Env {
 
 export interface ActingUser {
   id: string;
+  /** The host's signed proof of who this is; it goes with every call that names them. */
+  token?: string;
   email?: string;
   name?: string;
   role?: string;

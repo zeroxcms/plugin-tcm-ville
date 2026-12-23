@@ -18,10 +18,23 @@ const json = (body: unknown, init: ResponseInit = {}) => Response.json(body, {
   headers: { 'cache-control': 'no-store', ...(init.headers ?? {}) },
 });
 
+/** The host sends a signed-in user's name and email as `***`, which names nobody. */
+const shown = (value: string | undefined) => value?.includes('***') ? undefined : value;
+
+function actingToken(header: string | null): string | undefined {
+  try {
+    const { acting_token: token } = JSON.parse(header ?? '{}') as { acting_token?: unknown };
+    return typeof token === 'string' ? token : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function actingUser(request: Request): ActingUser | Response {
-  const parsed = parseCmsUser(request.headers.get('x-cms-user'));
+  const header = request.headers.get('x-cms-user');
+  const parsed = parseCmsUser(header);
   if (!parsed.id) return json({ ok: false, msg: 'Authentication required' }, { status: 401 });
-  return { id: parsed.id, email: parsed.email, name: parsed.name, role: parsed.role };
+  return { id: parsed.id, token: actingToken(header), email: shown(parsed.email), name: shown(parsed.name), role: parsed.role };
 }
 
 async function gameAsset(request: Request, env: PluginEnv, path: string): Promise<Response> {
@@ -111,7 +124,7 @@ export default {
     if (path === '/__plugin/admin' || path === '/__plugin/admin/') {
       const user = actingUser(request);
       if (user instanceof Response) return user;
-      return adminView(env.GAME, 'TCM Ville', 'game', { playerName: user.name ?? user.email ?? user.id });
+      return adminView(env.GAME, 'TCM Ville', 'game', { playerName: user.name ?? user.email ?? `Player ${user.id}` });
     }
     if (path.startsWith('/__plugin/admin/views/')) {
       return serveViewAsset(env.GAME, `/${path.slice('/__plugin/admin/views/'.length)}`);

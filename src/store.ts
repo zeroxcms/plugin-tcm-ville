@@ -52,8 +52,18 @@ async function loadPlayerPage(cms: CmsClient, user: ActingUser, now: number): Pr
   return await findPlayerPage(cms, user) ?? await createPlayerPage(cms, user, now);
 }
 
-function client(env: PluginEnv): CmsClient {
-  return new CmsClient(env, 'tcm-ville');
+function client(env: PluginEnv, user: ActingUser): CmsClient {
+  return new CmsClient({
+    cmsUrl: env.CMS_URL,
+    pluginSecret: env.PLUGIN_SECRET,
+    pluginId: 'tcm-ville',
+    fetcher: (input, init) => {
+      const headers = new Headers(init?.headers);
+      if (user.token && headers.has('x-acting-user-id')) headers.set('x-acting-user-token', user.token);
+      // Every call carries the plugin secret, so a redirect is never followed.
+      return fetch(input, { ...init, headers, redirect: 'manual' });
+    },
+  });
 }
 
 export async function withFarm<T>(
@@ -62,7 +72,7 @@ export async function withFarm<T>(
   mutate: (state: GameState, now: number) => T,
   versionAction: string,
 ): Promise<{ state: GameState; outcome: T; version: number }> {
-  const cms = client(env);
+  const cms = client(env, user);
   let lastError: unknown;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
